@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Smart Timetable Pro</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <style>
+    body {
+      font-family: Arial;
+      text-align: center;
+      background: #eef2f3;
+      margin: 0;
+      padding: 0;
+    }
+
+    h2 {
+      color: #333;
+      margin-top: 15px;
+    }
+
+    input, select, button {
+      margin: 5px;
+      padding: 10px;
+      border-radius: 5px;
+      border: 1px solid #ccc;
+    }
+
+    button {
+      background: #4CAF50;
+      color: white;
+      cursor: pointer;
+      border: none;
+    }
+
+    button:hover {
+      background: #45a049;
+    }
+
+    li {
+      background: white;
+      margin: 8px auto;
+      padding: 10px;
+      width: 85%;
+      border-radius: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .delete {
+      background: red;
+      color: white;
+      border: none;
+      padding: 5px 10px;
+      border-radius: 5px;
+    }
+
+    .delete:hover {
+      background: darkred;
+    }
+
+    #suggestBox {
+      margin: 20px auto;
+      padding: 10px;
+      background: white;
+      border-radius: 10px;
+      width: 85%;
+    }
+  </style>
+</head>
+
+<body>
+
+<h2>📚 Smart Timetable Pro</h2>
+
+<h3>Study Planner</h3>
+<input id="subject" placeholder="Enter Subject">
+<select id="energy">
+  <option>High</option>
+  <option>Medium</option>
+  <option>Low</option>
+</select>
+<button onclick="addTask()">Add Study</button>
+
+<h3>📅 Exam Mode</h3>
+<input id="examSubject" placeholder="Exam Subject">
+<input type="date" id="examDate">
+<button onclick="addExam()">Add Exam</button>
+
+<ul id="list"></ul>
+
+<script>
+let data = JSON.parse(localStorage.getItem("data")) || [];
+
+function saveData() {
+  localStorage.setItem("data", JSON.stringify(data));
+}
+
+function getTime() {
+  return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+// 🧠 SMART SUGGESTIONS ENGINE
+function getSuggestions() {
+  let suggestions = [];
+
+  let study = data.filter(i => i.type === "study");
+  let exams = data.filter(i => i.type === "exam");
+
+  let hour = new Date().getHours();
+
+  suggestions.push("🕒 Current time: " + getTime());
+
+  if (hour < 12) {
+    suggestions.push("🌅 Morning = best for tough subjects (Math/Science)");
+  } else if (hour < 17) {
+    suggestions.push("☀️ Afternoon = practice + revision time");
+  } else if (hour < 21) {
+    suggestions.push("🌇 Evening = mixed study + problem solving");
+  } else {
+    suggestions.push("🌙 Night = only light revision recommended");
+  }
+
+  study.forEach(s => {
+    if (s.energy === "High") {
+      suggestions.push("🔥 " + s.subject + " → Study deeply for 45–60 min with full focus.");
+    }
+    if (s.energy === "Medium") {
+      suggestions.push("📘 " + s.subject + " → Revise concepts + solve 10–15 questions.");
+    }
+    if (s.energy === "Low") {
+      suggestions.push("⚡ " + s.subject + " → Light revision (20–30 min only).");
+    }
+  });
+
+  exams.forEach(e => {
+    let today = new Date();
+    let examDay = new Date(e.date);
+
+    if (isNaN(examDay)) {
+      suggestions.push("⚠️ Invalid date for " + e.subject);
+      return;
+    }
+
+    let diff = Math.ceil((examDay - today) / (1000 * 60 * 60 * 24));
+
+    if (diff > 7) {
+      suggestions.push("📅 " + e.subject + " exam in " + diff + " days → start slow preparation.");
+    } else if (diff > 3) {
+      suggestions.push("📘 " + e.subject + " exam in " + diff + " days → increase revision speed.");
+    } else if (diff >= 0) {
+      suggestions.push("🚨 " + e.subject + " exam in ONLY " + diff + " days → full revision mode!");
+    } else {
+      suggestions.push("❌ " + e.subject + " exam already passed.");
+    }
+  });
+
+  if (suggestions.length === 0) {
+    suggestions.push("✅ Everything looks good! Keep going 💪");
+  }
+
+  return suggestions;
+}
+
+// 📊 SHOW SUGGESTIONS (FIXED SAFE VERSION)
+function showSuggestions() {
+  let old = document.getElementById("suggestBox");
+  if (old) old.remove();
+
+  let box = document.createElement("div");
+  box.id = "suggestBox";
+
+  let title = document.createElement("h3");
+  title.innerText = "💡 Smart Suggestions";
+  box.appendChild(title);
+
+  let list = getSuggestions();
+
+  list.forEach(s => {
+    let p = document.createElement("p");
+    p.innerText = s;
+    box.appendChild(p);
+  });
+
+  document.body.appendChild(box);
+}
+
+// 📊 RENDER UI
+function render() {
+  let list = document.getElementById("list");
+  list.innerHTML = "";
+
+  data.forEach((item, index) => {
+    let li = document.createElement("li");
+
+    let text = "";
+
+    if (item.type === "study") {
+      text = "📘 " + item.subject + " (" + item.energy + ")";
+    } else {
+      let today = new Date();
+      let examDay = new Date(item.date);
+      let diff = Math.ceil((examDay - today) / (1000 * 60 * 60 * 24));
+      text = "📅 " + item.subject + " in " + diff + " days";
+    }
+
+    li.innerHTML = text;
+
+    let btn = document.createElement("button");
+    btn.innerText = "Delete";
+    btn.className = "delete";
+
+    btn.onclick = function () {
+      data.splice(index, 1);
+      saveData();
+      render();
+    };
+
+    li.appendChild(btn);
+    list.appendChild(li);
+  });
+
+  showSuggestions();
+}
+
+// ➕ ADD STUDY
+function addTask() {
+  let subject = document.getElementById("subject").value.trim();
+  let energy = document.getElementById("energy").value;
+
+  if (!subject) return alert("Enter subject");
+
+  data.push({ type: "study", subject, energy });
+  saveData();
+  render();
+
+  document.getElementById("subject").value = "";
+}
+
+// ➕ ADD EXAM
+function addExam() {
+  let subject = document.getElementById("examSubject").value.trim();
+  let date = document.getElementById("examDate").value;
+
+  if (!subject || !date) return alert("Enter exam details");
+
+  data.push({ type: "exam", subject, date });
+  saveData();
+  render();
+
+  document.getElementById("examSubject").value = "";
+  document.getElementById("examDate").value = "";
+}
+
+render();
+</script>
+
+</body>
+</html>
